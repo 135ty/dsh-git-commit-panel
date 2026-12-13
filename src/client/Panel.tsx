@@ -93,17 +93,26 @@ const CAPSULE_SELECTOR = '[data-conversation-header-corner]';
  * @returns a `top` CSS length, or null to keep the static seat.
  */
 function measureSeatTop(): string | null {
-  const corner = document.querySelector(CAPSULE_SELECTOR);
-  if (corner === null) return null;
-  const rect = corner.getBoundingClientRect();
-  // The corner is display:none while empty, so a zero-sized box means the
-  // capsule is not showing rather than showing at zero height.
-  if (rect.height < 8 || rect.width < 8) return null;
+  // Several corners can be mounted at once — the new-chat skeleton keeps its
+  // own small header corner (a lone 28px icon button near the frame top) while
+  // a session view renders the real capsule lower down. Taking the first
+  // match in document order can therefore measure the wrong, higher corner
+  // and seat the pill on top of the capsule; scan every match and trust the
+  // lowest visible bottom edge instead.
+  let bottom: number | null = null;
+  for (const corner of document.querySelectorAll(CAPSULE_SELECTOR)) {
+    const rect = corner.getBoundingClientRect();
+    // A zero-sized box means the capsule is not showing rather than showing
+    // at zero height.
+    if (rect.height < 8 || rect.width < 8) continue;
+    bottom = Math.max(bottom ?? Number.NEGATIVE_INFINITY, rect.bottom);
+  }
+  if (bottom === null) return null;
   const clearanceValue = getComputedStyle(document.documentElement)
     .getPropertyValue('--dsh-frame-top-clearance');
   const clearance = Number.parseFloat(clearanceValue);
   const floor = (Number.isNaN(clearance) ? 0 : clearance) + PANEL_TOP_PX;
-  return `${Math.max(floor, rect.bottom + CAPSULE_GAP_PX)}px`;
+  return `${Math.max(floor, bottom + CAPSULE_GAP_PX)}px`;
 }
 
 /**
