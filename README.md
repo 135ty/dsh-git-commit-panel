@@ -20,7 +20,7 @@
 
 ## 安装
 
-要求 DeepSeek Harness `0.2.1-rc.2` 及以上，Host 的 `PATH` 中有 `git`。插件的 `engines.dsh` 声明的就是这个下限，DSH 会据此做安装兼容性检查。
+要求 DeepSeek Harness `0.2.1-rc.2` 及以上（0.2.x 线）或 `0.3.0-rc.1` 及以上（0.3.x 线），Host 的 `PATH` 中有 `git`。插件的 `engines.dsh` 声明的就是这个范围，DSH 会据此做安装兼容性检查。
 
 本插件不发布 npm 包，只从 GitHub 分发。**首选预编译的 Release 包**——它已经带构建好的产物，你机器上一个构建脚本都不用跑：
 

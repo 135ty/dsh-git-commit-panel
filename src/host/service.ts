@@ -208,10 +208,12 @@ export class GitCommitService {
       }
     }
     if (validated === null) {
+      // The raw reply stays in the host log (reportDraftFailure above) but is
+      // not sent to the panel: it is frequently an echo of the previous commit
+      // message or of the instruction, and the user has no use for it.
       throw new ServiceError(
         'model-failed',
         'The model did not return a usable Conventional Commit message.',
-        tail(message, 200),
       );
     }
     return { message: validated, provider, model };
@@ -463,7 +465,12 @@ export class GitCommitService {
   ): Promise<ReasoningEffortId | undefined> {
     try {
       const resolved = await this.ctx.llm.resolveModelInfo(provider, model, signal);
-      return resolved.reasoning?.efforts.find((effort) => String(effort.id) === 'off')?.id;
+      // `off` when the route declares it; otherwise the least effort there is.
+      // The efforts array is ordered least to greatest (dsh-llm), so falling
+      // back to efforts[0] keeps thinking tokens off the draft's budget even
+      // when a route cannot switch thinking off entirely.
+      const efforts = resolved.reasoning?.efforts ?? [];
+      return efforts.find((effort) => String(effort.id) === 'off')?.id ?? efforts[0]?.id;
     } catch {
       // Model metadata is advisory; an unresolvable route still gets the call.
       return undefined;

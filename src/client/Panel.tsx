@@ -56,18 +56,55 @@ const KIND_MARK: Record<FileChange['kind'], string> = {
  * Top offset of the panel's seat, measured down the frame's right edge. It is a
  * constant of this plugin: nothing is measured at runtime.
  *
- * The number clears the band a floating status capsule occupies in the frame's
- * top-right corner. Measured on a 1920-wide window that band runs 82–130px,
- * because such a capsule wraps its label onto two lines there (33px tall when
- * it fits on one), so 144 leaves a 14px gap under the widest case observed
- * rather than the 8px a taller capsule would swallow. A deployment with no such
- * plugin still seats the pill in the frame's upper right.
+ * The number is the seat's floor below the capsules that can stack in the
+ * frame's top-right corner. DSH 0.3.0-rc.1 added its own built-in capsule in
+ * the conversation header's corner slot (environment, branch, local changes,
+ * background tasks): it starts at the header's top padding (~58px past the
+ * frame clearance), hides entirely when it has nothing to show, and grows with
+ * its rows, and third-party status capsules from other plugins still wrap to
+ * two lines (~130px) underneath the header band. 216 seats the pill below the
+ * tallest of those with a comfortable margin; a deployment with neither
+ * capsule still gets the pill in the frame's upper right.
+ *
+ * Because the official capsule changes height — and disappears — with its
+ * content, the seat never trusts this constant alone: the component measures
+ * the corner's live bottom edge and pushes the seat below it whenever that
+ * lands lower, falling back to this floor the moment the capsule is gone.
  *
  * `--dsh-frame-top-clearance` is the shell's own reserved top strip (zero in a
  * browser tab, the title bar height in the desktop shell), so the seat moves
  * with the frame exactly as the shell does.
  */
-const PANEL_TOP_PX = 144;
+const PANEL_TOP_PX = 216;
+
+/** Gap kept between the official capsule's bottom edge and the panel seat. */
+const CAPSULE_GAP_PX = 12;
+
+/** How often the seat re-measures the capsule (it animates and swaps rows). */
+const CAPSULE_MEASURE_INTERVAL_MS = 500;
+
+/** The host attribute that marks the official capsule's mounting slot. */
+const CAPSULE_SELECTOR = '[data-conversation-header-corner]';
+
+/**
+ * The seat's top edge right now, in px, or null when the official capsule is
+ * absent (another view is open, or it rendered nothing) and the static floor
+ * applies.
+ * @returns a `top` CSS length, or null to keep the static seat.
+ */
+function measureSeatTop(): string | null {
+  const corner = document.querySelector(CAPSULE_SELECTOR);
+  if (corner === null) return null;
+  const rect = corner.getBoundingClientRect();
+  // The corner is display:none while empty, so a zero-sized box means the
+  // capsule is not showing rather than showing at zero height.
+  if (rect.height < 8 || rect.width < 8) return null;
+  const clearanceValue = getComputedStyle(document.documentElement)
+    .getPropertyValue('--dsh-frame-top-clearance');
+  const clearance = Number.parseFloat(clearanceValue);
+  const floor = (Number.isNaN(clearance) ? 0 : clearance) + PANEL_TOP_PX;
+  return `${Math.max(floor, rect.bottom + CAPSULE_GAP_PX)}px`;
+}
 
 /**
  * The panel's one seat: the frame's own top-right corner, inside the shell's
@@ -266,6 +303,27 @@ export function Panel(props: PanelProps): ReactElement | null {
   const [showFiles, setShowFiles] = useState(false);
   const [busy, setBusy] = useState<'idle' | 'loading' | 'generating' | 'committing'>('idle');
   const [error, setError] = useState<GitCommitError | null>(null);
+  // The seat follows the official capsule's live bottom edge (see
+  // measureSeatTop): the capsule hides with no background tasks and grows with
+  // each row, so the constant floor alone would either gap or overlap.
+  const [seatTop, setSeatTop] = useState(panelRootBase.top);
+  useEffect(() => {
+    const tick = (): void => {
+      const next = measureSeatTop();
+      if (next === null) {
+        setSeatTop(panelRootBase.top);
+        return;
+      }
+      setSeatTop((previous) => (previous === next ? previous : next));
+    };
+    tick();
+    const timer = window.setInterval(tick, CAPSULE_MEASURE_INTERVAL_MS);
+    window.addEventListener('resize', tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('resize', tick);
+    };
+  }, []);
 
   // A handled failure is written to the panel; mirror it to the console so a
   // diagnosis does not have to reproduce the click that produced it. Provider
@@ -381,6 +439,11 @@ export function Panel(props: PanelProps): ReactElement | null {
       ...(hint.trim() === '' ? {} : { hint: hint.trim() }),
     });
     if (!result.ok) {
+      // A failed draft must not leave the previous draft in the box: the error
+      // line is the only thing worth reading, and the stale text reads as if
+      // it were the model's failed answer.
+      setMessage('');
+      setDraftedBy('');
       setError(result.error);
       return null;
     }
@@ -446,7 +509,7 @@ export function Panel(props: PanelProps): ReactElement | null {
 
   if (!open) {
     return (
-      <div style={panelRootBase} data-dsh-git-commit-panel-root="pill">
+      <div style={{ ...panelRootBase, top: seatTop }} data-dsh-git-commit-panel-root="pill">
         <HoverButton
           style={badgeStyle}
           hoverStyle={ghostHover}
@@ -477,7 +540,7 @@ export function Panel(props: PanelProps): ReactElement | null {
   const canCommit = !busy.startsWith('gen') && !committing && hasSomethingToCommit;
 
   return (
-    <div style={panelRootBase} data-dsh-git-commit-panel-root="card">
+    <div style={{ ...panelRootBase, top: seatTop }} data-dsh-git-commit-panel-root="card">
       <section
         style={panelStyle}
         role="dialog"
