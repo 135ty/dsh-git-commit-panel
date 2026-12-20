@@ -1,7 +1,7 @@
 /**
  * dsh-git-commit-panel host half.
  *
- * The floating commit panel itself lives in the browser half
+ * The commit section's UI lives in the browser half
  * (`exports["./client"]`, served by the client-modules plugin graph). This
  * half owns everything the browser must not do itself: canonical workspace
  * gating, the git verbs (`status` / `diff` / `commit` / `push`), and the AI

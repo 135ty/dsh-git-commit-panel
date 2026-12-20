@@ -178,7 +178,7 @@ const pill = page.locator(pillSelector).first();
 const pillVisible = await pill.isVisible().catch(() => false);
 const pillText = pillVisible ? (await pill.innerText()).replace(/\s+/g, ' ').trim() : '';
 const branch = branchOf();
-check(pillVisible, 'floating commit pill rendered', pillText);
+check(pillVisible, 'commit pill rendered inside the session panel', pillText);
 check(pillText.includes(branch), `pill shows the conversation workspace's branch (${branch})`, pillText);
 check(
   new RegExp(`\\b${unstagedCount()}\\b`).test(pillText),

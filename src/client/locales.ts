@@ -1,5 +1,5 @@
 /**
- * Copy for the floating commit panel, in English and Chinese.
+ * Copy for the commit section, in English and Chinese.
  *
  * @module dsh-git-commit-panel/client/locales
  */
@@ -11,6 +11,7 @@ export const NS = 'gitCommitPanel';
 export const en = {
   badgeTitle: 'Commit changes',
   badgeFiles: '{count} changed',
+  sectionTitle: 'Git commit',
   title: 'Commit changes',
   close: 'Close',
   refresh: 'Refresh',
@@ -46,6 +47,7 @@ export const en = {
 export const zh: Record<keyof typeof en, string> = {
   badgeTitle: '提交更改',
   badgeFiles: '{count} 个更改',
+  sectionTitle: 'Git 提交',
   title: '提交更改',
   close: '关闭',
   refresh: '刷新',

@@ -1,13 +1,13 @@
 /**
- * The floating commit panel. Rendered into the frame-wide `shell.overlay`
- * seat, it shows a small pill while the conversation the main view is showing
- * sits in a workspace with work-tree changes, and expands into a commit card:
- * changed-file list, a message box that the user can write or have the host's
- * model draft, and the two commit actions.
+ * The commit section of DSH's built-in session panel. It shows a small pill
+ * while the Session's workspace has work-tree changes, and expands into an
+ * inline commit form: changed-file list, a message box that the user can
+ * write or have the host's model draft, and the two commit actions.
  *
- * The component is deliberately data-poor: it receives the standard
- * `useSessions` seat and one injected status hook, and every git or model
- * decision happens in the host half through {@link GitCommitApi}.
+ * The component is deliberately data-poor: it receives the session-scope
+ * standard seats (`sessionId`, `useSessions`) and the host wire client, and
+ * every git or model decision happens in the host half through
+ * {@link GitCommitApi}.
  *
  * @module dsh-git-commit-panel/client/Panel
  */
@@ -20,19 +20,15 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 // bundle request.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client';
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots';
-import type { FileChange, GitCommitError, RepoStatus } from '../types.ts';import type { GitCommitApi } from './api.ts';
+import type { FileChange, GitCommitError, RepoStatus } from '../types.ts';
+import type { GitCommitApi } from './api.ts';
 
-/** Selector hook over the picked workspace's repository status. */
-export type GitCommitStatusHook = SnapshotSelectorHook<RepoStatus | null | undefined>;
-
-/** Props of one registered panel occurrence: locale seat + injected business face. */
+/** Props of one registered session-panel section: locale + session seats + wire client. */
 export interface PanelProps extends PropsLocale<'gitCommitPanel'> {
   /** Wire client for the host's `/git-commit/*` routes. */
   git: GitCommitApi;
-  /** Selector hook over the shared status source. */
-  useGitCommitStatus: GitCommitStatusHook;
-  /** Write the shared status source. */
-  setStatus: (status: RepoStatus | null) => void;
+  /** Session whose panel hosts this section (session-scope standard prop). */
+  sessionId: string;
   /** Selector hook over the client session list (global standard seat). */
   useSessions: SnapshotSelectorHook<SessionListState>;
 }
@@ -53,113 +49,41 @@ const KIND_MARK: Record<FileChange['kind'], string> = {
 };
 
 /**
- * Top offset of the panel's seat when nothing sits in the frame's top-right
- * corner, measured down the frame's right edge. It is only a floor: a visible
- * top-right occupant pushes the seat below its live bottom edge.
- *
- * History: DSH 0.3.0-rc.1 drew its own capsule in the conversation header's
- * corner slot (environment, branch, local changes, background tasks); it grew
- * with its rows, and third-party status capsules could wrap to two lines below
- * the header band. 216px seated the pill below the tallest of those. In DSH
- * 0.3.0-rc.4 that summary moved into the built-in session panel (`会话面板`),
- * which the host renders as `[data-session-panel]` and docks in the Chat view's
- * aside layer at the frame's right edge. Its first section is the built-in
- * 环境; third-party plugins append sections to it through the
- * `conversation.session.panel.section` slot — dsh-context registers its 上下文
- * section that way. The panel grows as those sections fill in, so the pill has
- * to follow its live bottom edge (the panel is the red box's real container,
- * not a dsh-context-owned element). 216px remains the resting place when no
- * occupant is visible.
- *
- * `--dsh-frame-top-clearance` is the shell's own reserved top strip (zero in a
- * browser tab, the title bar height in the desktop shell), so the static floor
- * moves with the frame exactly as the shell does.
- */
-const PANEL_TOP_PX = 216;
-
-/** Gap kept between a top-right occupant's bottom edge and the panel seat. */
-const CAPSULE_GAP_PX = 12;
-
-/** How often the seat re-measures the top-right corner (occupants animate and resize). */
-const CAPSULE_MEASURE_INTERVAL_MS = 500;
-
-/**
- * Elements that can occupy the frame's top-right corner above the pill:
- * the conversation header's corner (a small action corner in rc.4, the old
- * capsule in rc.1), and the main view's built-in session panel, whose lowest
- * section is usually dsh-context's 上下文. The panel selector skips `embedded`
- * conversation views (e.g. a side chat) so their panels cannot move the main
- * view's pill.
- */
-const TOP_RIGHT_OCCUPANT_SELECTORS = [
-  '[data-conversation-header-corner]',
-  '[data-conversation-content]:not([data-conversation-variant="embedded"]) [data-session-panel]',
-] as const;
-
-/**
- * The seat's top edge right now, in px, or null when no top-right occupant is
- * visible (another view is open, the session panel is hidden, or it rendered
- * nothing) and the static floor applies.
- * @returns a `top` CSS length, or null to keep the static seat.
- */
-function measureSeatTop(): string | null {
-  // Several occupants can be mounted at once: the new-chat skeleton keeps its
-  // own small header corner (a lone 28px icon button near the frame top) while
-  // a session view renders the real one lower down, and each mounted Chat view
-  // can carry its own session panel. Taking the first match in document order
-  // can therefore measure the wrong, higher box and seat the pill on top of
-  // what is really there; scan every match and trust the lowest visible bottom
-  // edge instead.
-  let bottom: number | null = null;
-  for (const selector of TOP_RIGHT_OCCUPANT_SELECTORS) {
-    for (const occupant of document.querySelectorAll(selector)) {
-      const rect = occupant.getBoundingClientRect();
-      // A zero-sized box means the occupant is not showing rather than showing
-      // at zero height.
-      if (rect.height < 8 || rect.width < 8) continue;
-      bottom = bottom === null ? rect.bottom : Math.max(bottom, rect.bottom);
-    }
-  }
-  if (bottom === null) return null;
-  const clearanceValue = getComputedStyle(document.documentElement)
-    .getPropertyValue('--dsh-frame-top-clearance');
-  const clearance = Number.parseFloat(clearanceValue);
-  const floor = (Number.isNaN(clearance) ? 0 : clearance) + PANEL_TOP_PX;
-  return `${Math.max(floor, bottom + CAPSULE_GAP_PX)}px`;
-}
-
-/**
- * The panel's one seat: the frame's own top-right corner, inside the shell's
- * overlay layer. The static floor is a constant of this plugin; the live seat
- * is only pushed down by hosts that visibly occupy the same corner (the
- * conversation header corner and the built-in session panel / 会话面板 that
- * carries dsh-context's section), and never rests on top of them.
- *
  * Surface styles. Every value comes from the theme's own token table
  * (`dsh-client-ui-theme`) and follows the composition its shipped surfaces
- * use: layer-2 panel + `elevation-prominent` (settings panel), floating
- * button fill for the pill, `.5px` borders at `border-l2`/`border-l4`,
- * `radius-panel`/`radius-lg`/`radius-sm`, and the `font-xs-13` typography.
- * No literal colour appears here, so the panel follows light/dark/system
- * without its own theme handling.
+ * use: layer-2 for the commit form, floating button fill for the capsule,
+ * `.5px` borders at `border-l2`/`border-l4`, `radius-panel`/`radius-lg`/
+ * `radius-sm`, and the `font-xs-13` typography. No literal colour appears
+ * here, so the section follows light/dark/system without its own theme
+ * handling.
+ *
+ * The body sits inside the session panel's section (which already draws the
+ * title, collapse and drag affordances), so it stays in normal flow at the
+ * panel's content width — nothing is absolutely positioned any more.
  */
-const panelRootBase: CSSProperties = {
-  position: 'absolute',
-  top: `calc(var(--dsh-frame-top-clearance, 0px) + ${PANEL_TOP_PX}px)`,
-  right: 14,
-  pointerEvents: 'auto',
+const sectionRootStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '0 6px',
+  color: 'var(--dsw-alias-label-primary)',
+  fontFamily: 'var(--dsw-font-family)',
+  fontSize: 'var(--dsw-font-xs-13-font-size)',
+  lineHeight: 'var(--dsw-font-xs-13-line-height)',
 };
 
 const panelStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 10,
-  width: 'min(420px, calc(100vw - 40px))',
-  padding: 16,
-  borderRadius: 'var(--dsw-radius-panel)',
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: 12,
+  borderRadius: 'var(--dsw-radius-lg)',
   background: 'var(--dsw-alias-bg-layer-2)',
   color: 'var(--dsw-alias-label-primary)',
-  boxShadow: 'var(--dsw-elevation-prominent)',
   fontFamily: 'var(--dsw-font-family)',
   fontSize: 'var(--dsw-font-xs-13-font-size)',
   lineHeight: 'var(--dsw-font-xs-13-line-height)',
@@ -286,35 +210,37 @@ const ghostHover: CSSProperties = { background: 'var(--dsw-alias-interactive-bg-
 const primaryHover: CSSProperties = { background: 'var(--dsw-alias-button-primary-hover)' };
 
 /**
- * The workspace of the conversation the main view is showing.
+ * The workspace of one Session.
  *
- * DSH's own client surfaces identify the open conversation by its `mainView`
- * retention — the shell retains exactly the Session it renders, blank ones
- * included — so the panel reads that same fact instead of guessing from list
- * order. A conversation switch therefore moves the pill with it, and no other
- * workspace can ever take its place.
+ * A section belongs to the Session whose panel hosts it (the session-scope
+ * standard prop carries its id), so the commit section reads exactly that row
+ * from the client session list instead of guessing from list order. A
+ * conversation switch therefore moves the section with its own workspace,
+ * and no other workspace can take its place.
  * @param state - current session list snapshot.
- * @returns the conversation's directory, or null while no Session is retained.
+ * @param sessionId - session the hosting panel belongs to.
+ * @returns the session's directory, or null while the row has no cwd.
  */
-function conversationWorkspace(state: SessionListState): string | null {
-  for (const row of Object.values(state.byId)) {
-    if ((row.retainedBy.mainView ?? 0) > 0) return row.cwd ?? null;
+function sessionWorkspace(state: SessionListState, sessionId: string): string | null {
+  for (const [id, row] of Object.entries(state.byId)) {
+    if (id === sessionId) return row.cwd ?? null;
   }
   return null;
 }
 
 /**
- * One occurrence of the floating commit panel.
- * @param props - composed slot props (locale seat + injected business face).
- * @returns the pill while the conversation's workspace has changes, otherwise nothing.
+ * One occurrence of the commit section.
+ * @param props - composed slot props (locale seat + session standard seats + wire client).
+ * @returns the pill/form while the session's workspace has changes, otherwise nothing.
  */
 export function Panel(props: PanelProps): ReactElement | null {
-  const { t, git, useGitCommitStatus, setStatus, useSessions } = props;
+  const { t, git, useSessions, sessionId } = props;
 
-  const status = useGitCommitStatus((current) => current ?? null);
-  // The one workspace this panel is ever about: the directory the conversation
-  // in the main view sits in. Nothing else is a candidate.
-  const workspace = useSessions(conversationWorkspace);
+  // The one workspace this section is ever about: the Session whose panel
+  // hosts it. Nothing else is a candidate.
+  const workspace = useSessions((state) => sessionWorkspace(state, sessionId));
+  /** Last known work-tree status of that workspace; null hides the section. */
+  const [status, setStatus] = useState<RepoStatus | null>(null);
 
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -325,56 +251,25 @@ export function Panel(props: PanelProps): ReactElement | null {
   const [showFiles, setShowFiles] = useState(false);
   const [busy, setBusy] = useState<'idle' | 'loading' | 'generating' | 'committing'>('idle');
   const [error, setError] = useState<GitCommitError | null>(null);
-  // The seat follows the lowest live bottom edge in the top-right corner (see
-  // measureSeatTop): the session panel — with dsh-context's 上下文 section
-  // inside it — resizes as its sections fill in, and the header corner can
-  // change with the view, so the constant floor alone would either gap or
-  // overlap.
-  const [seatTop, setSeatTop] = useState(panelRootBase.top);
-  useEffect(() => {
-    const tick = (): void => {
-      const next = measureSeatTop();
-      if (next === null) {
-        setSeatTop(panelRootBase.top);
-        return;
-      }
-      setSeatTop((previous) => (previous === next ? previous : next));
-    };
-    // The poll notices an occupant that appears later (and the session panel's
-    // return after switching views). Once an occupant is found, a
-    // ResizeObserver also follows its live bottom edge without waiting for the
-    // next tick — the dsh-context 上下文 section changes height while it loads
-    // its data and as the conversation grows.
-    const observed = new Set<Element>();
-    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(tick);
-    const rescan = (): void => {
-      if (resizeObserver !== null) {
-        for (const element of observed) {
-          if (!element.isConnected) {
-            resizeObserver.unobserve(element);
-            observed.delete(element);
-          }
-        }
-        for (const selector of TOP_RIGHT_OCCUPANT_SELECTORS) {
-          for (const element of document.querySelectorAll(selector)) {
-            if (observed.has(element)) continue;
-            observed.add(element);
-            resizeObserver.observe(element);
-          }
-        }
-      }
-      tick();
-    };
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
-    rescan();
-    const timer = window.setInterval(rescan, CAPSULE_MEASURE_INTERVAL_MS);
-    window.addEventListener('resize', tick);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('resize', tick);
-      resizeObserver?.disconnect();
-    };
-  }, []);
+  // A reused instance must not show the previous Session's status while its
+  // first probe is in flight.
+  useEffect(() => {
+    setStatus(null);
+    setOpen(false);
+    setError(null);
+  }, [sessionId]);
+
+  // The open form is much taller than the capsule. Let it lay out, then bring
+  // it into the session panel's own scroll view.
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      rootRef.current?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   // A handled failure is written to the panel; mirror it to the console so a
   // diagnosis does not have to reproduce the click that produced it. Provider
@@ -547,6 +442,7 @@ export function Panel(props: PanelProps): ReactElement | null {
       }
       setMessage('');
       setDraftedBy('');
+      setOpen(false);
       setStatus(null);
       await refresh(true);
     } finally {
@@ -560,7 +456,7 @@ export function Panel(props: PanelProps): ReactElement | null {
 
   if (!open) {
     return (
-      <div style={{ ...panelRootBase, top: seatTop }} data-dsh-git-commit-panel-root="pill">
+      <div ref={rootRef} style={sectionRootStyle} data-dsh-git-commit-panel-root="pill">
         <HoverButton
           style={badgeStyle}
           hoverStyle={ghostHover}
@@ -591,18 +487,17 @@ export function Panel(props: PanelProps): ReactElement | null {
   const canCommit = !busy.startsWith('gen') && !committing && hasSomethingToCommit;
 
   return (
-    <div style={{ ...panelRootBase, top: seatTop }} data-dsh-git-commit-panel-root="card">
+    <div ref={rootRef} style={sectionRootStyle} data-dsh-git-commit-panel-root="card">
       <section
         style={panelStyle}
         role="dialog"
         aria-label={t('title')}
         data-dsh-git-commit-panel="card"
       >
-      <header style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <strong style={{ flex: 1 }}>{t('title')}</strong>
-        {status.name !== undefined && status.name !== '' ? (
-          <span style={mutedStyle}>{status.name}</span>
-        ) : null}
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <strong style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {status.name !== undefined && status.name !== '' ? status.name : t('title')}
+        </strong>
         <span style={mutedStyle}>{branchLabel}</span>
         {status.upstream !== null && (status.ahead > 0 || status.behind > 0) ? (
           <span style={mutedStyle}>{t('upstreamAheadBehind', { ahead: status.ahead, behind: status.behind })}</span>

@@ -2,7 +2,7 @@
  * Verification harness for the git commit panel.
  *
  * Loads the running DSH web GUI in a real Chromium, waits for the client
- * plugin roster to settle, and asserts that the floating commit pill rendered
+ * plugin roster to settle, and asserts that the commit pill rendered inside the session panel
  * against the scratch workspace's changes, that the commit card exposes its
  * controls, and that a commit driven from the card empties the work tree.
  * Console errors and page errors are captured so a bundle that fails to
@@ -144,7 +144,7 @@ async function waitForPill(present, timeoutMs) {
 // all, and a fresh change must bring it back.
 if (unstagedCount() === 0) {
   const seen = await waitForPill(false, 6_000);
-  check(!seen, 'no floating window while the work tree is clean');
+  check(!seen, 'no commit section while the work tree is clean');
   seedChange();
   let appeared = await waitForPill(true, 30_000);
   if (!appeared) {
@@ -154,17 +154,17 @@ if (unstagedCount() === 0) {
     await page.waitForSelector('[data-shell-overlay]', { timeout: 45_000 });
     appeared = await waitForPill(true, 30_000);
   }
-  check(appeared, 'floating window appears after a work-tree change');
+  check(appeared, 'commit section appears after a work-tree change');
   await page.waitForTimeout(2_000);
 }
 
 const expectedUnstaged = unstagedCount();
-const overlayHtml = frameReady
-  ? await page.locator('[data-shell-overlay]').innerHTML().catch(() => '')
+const panelHtml = frameReady
+  ? await page.locator('[data-session-panel]').innerHTML().catch(() => '')
   : '';
 const pill = page.locator(pillSelector).first();
 const pillVisible = await pill.isVisible().catch(() => false);
-check(pillVisible, 'floating commit pill rendered', pillVisible ? '' : `overlay html: ${overlayHtml.slice(0, 300)}`);
+check(pillVisible, 'commit pill rendered inside the session panel', pillVisible ? '' : `session panel html: ${panelHtml.slice(0, 300)}`);
 
 const pillText = pillVisible ? (await pill.innerText()).replace(/\s+/g, ' ').trim() : '';
 check(pillText.includes('main'), 'pill shows the branch name', pillText);
@@ -271,7 +271,7 @@ if (pillVisible) {
 
 await writeFile(
   join(OUT, 'verify-report.json'),
-  JSON.stringify({ results, consoleErrors, pageErrors, overlayHtml: overlayHtml.slice(0, 2000) }, null, 2),
+  JSON.stringify({ results, consoleErrors, pageErrors, panelHtml: panelHtml.slice(0, 2000) }, null, 2),
   'utf8',
 );
 

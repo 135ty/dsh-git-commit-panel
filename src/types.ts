@@ -64,7 +64,7 @@ export interface LineCounts {
   deletions: number;
 }
 
-/** The repository facts the floating window renders. */
+/** The repository facts the commit section renders. */
 export interface RepoStatus {
   /** Canonical workspace root the caller asked about (host-resolved). */
   workspace: string;
