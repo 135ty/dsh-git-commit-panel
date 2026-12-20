@@ -11,6 +11,7 @@ The rules, stated directly: the panel appears only when the current conversation
 ## What it does
 
 - **Appears only when it matters.** A clean work tree leaves no UI at all, and you never have to open a tab or a panel first.
+- **Stays clear of the session panel.** While the built-in session panel is visible, the pill sits under its bottom edge — below dsh-context's context section and any section after it — and follows it as sections collapse, expand or the panel hides; without the panel it stays in the page's top-right corner.
 - **Bound to the current conversation's workspace.** The pill always belongs to the directory the conversation in the main view sits in: switch conversations and it follows; another conversation's or another registered workspace's changes never take its place. It stays hidden while that directory has no unstaged changes, is not a git repository, or is not a registered workspace.
 - **Write the message, or let AI draft it.** `Generate with AI` drafts from the branch, the changed-file summary and diff excerpts using the deployment's default model (not the model your conversation has selected); an optional hint tells it the intent a diff cannot show.
 - **An empty box is not an error.** Press `Commit` or `Commit & Push` with nothing typed and the message is drafted first, then committed.

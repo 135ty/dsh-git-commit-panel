@@ -53,59 +53,72 @@ const KIND_MARK: Record<FileChange['kind'], string> = {
 };
 
 /**
- * Top offset of the panel's seat, measured down the frame's right edge. It is a
- * constant of this plugin: nothing is measured at runtime.
+ * Top offset of the panel's seat when nothing sits in the frame's top-right
+ * corner, measured down the frame's right edge. It is only a floor: a visible
+ * top-right occupant pushes the seat below its live bottom edge.
  *
- * The number is the seat's floor below the capsules that can stack in the
- * frame's top-right corner. DSH 0.3.0-rc.1 added its own built-in capsule in
- * the conversation header's corner slot (environment, branch, local changes,
- * background tasks): it starts at the header's top padding (~58px past the
- * frame clearance), hides entirely when it has nothing to show, and grows with
- * its rows, and third-party status capsules from other plugins still wrap to
- * two lines (~130px) underneath the header band. 216 seats the pill below the
- * tallest of those with a comfortable margin; a deployment with neither
- * capsule still gets the pill in the frame's upper right.
- *
- * Because the official capsule changes height — and disappears — with its
- * content, the seat never trusts this constant alone: the component measures
- * the corner's live bottom edge and pushes the seat below it whenever that
- * lands lower, falling back to this floor the moment the capsule is gone.
+ * History: DSH 0.3.0-rc.1 drew its own capsule in the conversation header's
+ * corner slot (environment, branch, local changes, background tasks); it grew
+ * with its rows, and third-party status capsules could wrap to two lines below
+ * the header band. 216px seated the pill below the tallest of those. In DSH
+ * 0.3.0-rc.4 that summary moved into the built-in session panel (`会话面板`),
+ * which the host renders as `[data-session-panel]` and docks in the Chat view's
+ * aside layer at the frame's right edge. Its first section is the built-in
+ * 环境; third-party plugins append sections to it through the
+ * `conversation.session.panel.section` slot — dsh-context registers its 上下文
+ * section that way. The panel grows as those sections fill in, so the pill has
+ * to follow its live bottom edge (the panel is the red box's real container,
+ * not a dsh-context-owned element). 216px remains the resting place when no
+ * occupant is visible.
  *
  * `--dsh-frame-top-clearance` is the shell's own reserved top strip (zero in a
- * browser tab, the title bar height in the desktop shell), so the seat moves
- * with the frame exactly as the shell does.
+ * browser tab, the title bar height in the desktop shell), so the static floor
+ * moves with the frame exactly as the shell does.
  */
 const PANEL_TOP_PX = 216;
 
-/** Gap kept between the official capsule's bottom edge and the panel seat. */
+/** Gap kept between a top-right occupant's bottom edge and the panel seat. */
 const CAPSULE_GAP_PX = 12;
 
-/** How often the seat re-measures the capsule (it animates and swaps rows). */
+/** How often the seat re-measures the top-right corner (occupants animate and resize). */
 const CAPSULE_MEASURE_INTERVAL_MS = 500;
 
-/** The host attribute that marks the official capsule's mounting slot. */
-const CAPSULE_SELECTOR = '[data-conversation-header-corner]';
+/**
+ * Elements that can occupy the frame's top-right corner above the pill:
+ * the conversation header's corner (a small action corner in rc.4, the old
+ * capsule in rc.1), and the main view's built-in session panel, whose lowest
+ * section is usually dsh-context's 上下文. The panel selector skips `embedded`
+ * conversation views (e.g. a side chat) so their panels cannot move the main
+ * view's pill.
+ */
+const TOP_RIGHT_OCCUPANT_SELECTORS = [
+  '[data-conversation-header-corner]',
+  '[data-conversation-content]:not([data-conversation-variant="embedded"]) [data-session-panel]',
+] as const;
 
 /**
- * The seat's top edge right now, in px, or null when the official capsule is
- * absent (another view is open, or it rendered nothing) and the static floor
- * applies.
+ * The seat's top edge right now, in px, or null when no top-right occupant is
+ * visible (another view is open, the session panel is hidden, or it rendered
+ * nothing) and the static floor applies.
  * @returns a `top` CSS length, or null to keep the static seat.
  */
 function measureSeatTop(): string | null {
-  // Several corners can be mounted at once — the new-chat skeleton keeps its
+  // Several occupants can be mounted at once: the new-chat skeleton keeps its
   // own small header corner (a lone 28px icon button near the frame top) while
-  // a session view renders the real capsule lower down. Taking the first
-  // match in document order can therefore measure the wrong, higher corner
-  // and seat the pill on top of the capsule; scan every match and trust the
-  // lowest visible bottom edge instead.
+  // a session view renders the real one lower down, and each mounted Chat view
+  // can carry its own session panel. Taking the first match in document order
+  // can therefore measure the wrong, higher box and seat the pill on top of
+  // what is really there; scan every match and trust the lowest visible bottom
+  // edge instead.
   let bottom: number | null = null;
-  for (const corner of document.querySelectorAll(CAPSULE_SELECTOR)) {
-    const rect = corner.getBoundingClientRect();
-    // A zero-sized box means the capsule is not showing rather than showing
-    // at zero height.
-    if (rect.height < 8 || rect.width < 8) continue;
-    bottom = Math.max(bottom ?? Number.NEGATIVE_INFINITY, rect.bottom);
+  for (const selector of TOP_RIGHT_OCCUPANT_SELECTORS) {
+    for (const occupant of document.querySelectorAll(selector)) {
+      const rect = occupant.getBoundingClientRect();
+      // A zero-sized box means the occupant is not showing rather than showing
+      // at zero height.
+      if (rect.height < 8 || rect.width < 8) continue;
+      bottom = bottom === null ? rect.bottom : Math.max(bottom, rect.bottom);
+    }
   }
   if (bottom === null) return null;
   const clearanceValue = getComputedStyle(document.documentElement)
@@ -117,10 +130,10 @@ function measureSeatTop(): string | null {
 
 /**
  * The panel's one seat: the frame's own top-right corner, inside the shell's
- * overlay layer. The position is a constant of this plugin — it is never
- * measured against, or derived from, any other plugin's DOM, so a deployment
- * that mounts no floating capsule of any kind still places the pill exactly
- * here, and one that mounts two of them cannot move it.
+ * overlay layer. The static floor is a constant of this plugin; the live seat
+ * is only pushed down by hosts that visibly occupy the same corner (the
+ * conversation header corner and the built-in session panel / 会话面板 that
+ * carries dsh-context's section), and never rests on top of them.
  *
  * Surface styles. Every value comes from the theme's own token table
  * (`dsh-client-ui-theme`) and follows the composition its shipped surfaces
@@ -312,9 +325,11 @@ export function Panel(props: PanelProps): ReactElement | null {
   const [showFiles, setShowFiles] = useState(false);
   const [busy, setBusy] = useState<'idle' | 'loading' | 'generating' | 'committing'>('idle');
   const [error, setError] = useState<GitCommitError | null>(null);
-  // The seat follows the official capsule's live bottom edge (see
-  // measureSeatTop): the capsule hides with no background tasks and grows with
-  // each row, so the constant floor alone would either gap or overlap.
+  // The seat follows the lowest live bottom edge in the top-right corner (see
+  // measureSeatTop): the session panel — with dsh-context's 上下文 section
+  // inside it — resizes as its sections fill in, and the header corner can
+  // change with the view, so the constant floor alone would either gap or
+  // overlap.
   const [seatTop, setSeatTop] = useState(panelRootBase.top);
   useEffect(() => {
     const tick = (): void => {
@@ -325,12 +340,39 @@ export function Panel(props: PanelProps): ReactElement | null {
       }
       setSeatTop((previous) => (previous === next ? previous : next));
     };
-    tick();
-    const timer = window.setInterval(tick, CAPSULE_MEASURE_INTERVAL_MS);
+    // The poll notices an occupant that appears later (and the session panel's
+    // return after switching views). Once an occupant is found, a
+    // ResizeObserver also follows its live bottom edge without waiting for the
+    // next tick — the dsh-context 上下文 section changes height while it loads
+    // its data and as the conversation grows.
+    const observed = new Set<Element>();
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(tick);
+    const rescan = (): void => {
+      if (resizeObserver !== null) {
+        for (const element of observed) {
+          if (!element.isConnected) {
+            resizeObserver.unobserve(element);
+            observed.delete(element);
+          }
+        }
+        for (const selector of TOP_RIGHT_OCCUPANT_SELECTORS) {
+          for (const element of document.querySelectorAll(selector)) {
+            if (observed.has(element)) continue;
+            observed.add(element);
+            resizeObserver.observe(element);
+          }
+        }
+      }
+      tick();
+    };
+
+    rescan();
+    const timer = window.setInterval(rescan, CAPSULE_MEASURE_INTERVAL_MS);
     window.addEventListener('resize', tick);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('resize', tick);
+      resizeObserver?.disconnect();
     };
   }, []);
 
