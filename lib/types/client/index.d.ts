@@ -1,11 +1,10 @@
 /**
  * dsh-git-commit-panel browser half.
  *
- * One registration into the frame-wide `shell.overlay` seat: the floating
- * commit pill and its expanded commit card, both scoped to the workspace of the
- * conversation the main view is showing. The seat is additive and
- * click-through, so the panel opts back into pointer events and never blocks
- * the application underneath.
+ * One registration into the built-in session panel's section list
+ * (`conversation.session.panel.section`). The commit pill and its inline form
+ * live inside the panel — below 环境 and dsh-context's 上下文 — and follow the
+ * workspace of the Session whose Chat view hosts that panel.
  *
  * All git and model work goes through this package's own host half over
  * `/git-commit/*`; the browser never shells out and never imports another
@@ -14,28 +13,42 @@
  * @module dsh-git-commit-panel/client
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
-import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots';
-import type { RepoStatus } from '../types.ts';
 import { type GitCommitPanelKey } from './locales.ts';
 export type { GitCommitPanelKey } from './locales.ts';
-export type { PanelProps, GitCommitStatusHook } from './Panel.tsx';
+export type { PanelProps } from './Panel.tsx';
 export { Panel } from './Panel.tsx';
 export { GitCommitApi, ROUTE_PREFIX } from './api.ts';
+/**
+ * `conversation.session.panel.section` comes from DSH 0.3's session panel,
+ * newer than the 0.2.1-rc.2 type packages this repo still compiles against.
+ * Declare the slice of its contract this plugin consumes so `ctx.slots.inject`
+ * and the list registration below stay type-checked; DSH's own declaration
+ * merges with this one once the dev dependencies move to 0.3.
+ */
 declare module '@deepseek-ai/dsh-client-ui-slots' {
+    interface SlotMap {
+        'conversation.session.panel.section': {
+            kind: 'list';
+            scope: 'session';
+            owner: {
+                /** Docked beside the transcript, or floating over it. */
+                presentation: 'docked' | 'overlay';
+                /** Close the overlay presentation; no effect while docked. */
+                dismissOverlay: () => void;
+            };
+        };
+    }
     interface LocaleNamespaceMap {
-        /** The floating commit panel's copy. */
+        /** The commit section's copy. */
         gitCommitPanel: GitCommitPanelKey;
     }
-    interface GlobalStandardProps {
-        /** Selector hook over the picked workspace's repository status; absent while none is picked. */
-        useGitCommitStatus: SnapshotSelectorHook<RepoStatus | null | undefined>;
-    }
 }
-/** Services this half needs: the slot registry, the dictionary registry, and the client session list. */
+/** Services this half needs: the slot registry and the dictionary registry. */
 export declare const inject: string[];
 /**
- * Client plugin body: publish the status source, then register the panel into
- * the frame's overlay seat.
+ * Client plugin body: register the commit section into the session panel's
+ * section list. The panel owns the section chrome (title, collapse, drag
+ * order); this entry owns the pill and its inline commit form.
  * @param ctx - client root context.
  */
 export declare function apply(ctx: ClientContext): void;

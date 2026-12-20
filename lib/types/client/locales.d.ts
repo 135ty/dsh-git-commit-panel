@@ -1,5 +1,5 @@
 /**
- * Copy for the floating commit panel, in English and Chinese.
+ * Copy for the commit section, in English and Chinese.
  *
  * @module dsh-git-commit-panel/client/locales
  */
@@ -9,6 +9,7 @@ export declare const NS = "gitCommitPanel";
 export declare const en: {
     readonly badgeTitle: "Commit changes";
     readonly badgeFiles: "{count} changed";
+    readonly sectionTitle: "Git commit";
     readonly title: "Commit changes";
     readonly close: "Close";
     readonly refresh: "Refresh";
