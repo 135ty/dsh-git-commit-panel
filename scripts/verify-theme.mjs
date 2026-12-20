@@ -90,15 +90,17 @@ for (const mode of ['light', 'dark']) {
   console.log(`[${mode}] textarea=${JSON.stringify(styles.textarea)}`);
 
   // A token that failed to resolve shows up as a transparent background or the
-  // browser's default colours rather than a themed value. Note that a `.5px`
-  // border computes as `1px` at devicePixelRatio 1 — Chrome snaps sub-pixel
-  // borders — so the assertion is about the colour, not the width.
+  // browser's default colours rather than a themed value.
   check(styles.card?.background !== undefined && !/rgba\(0, 0, 0, 0\)/.test(styles.card.background), `[${mode}] card background resolves`);
   check(styles.card?.color !== undefined && !/rgb\(0, 0, 0\)/.test(styles.card.color ?? ''), `[${mode}] card label uses a themed colour`, styles.card?.color);
-  check(styles.card?.shadow !== 'none', `[${mode}] card carries a themed elevation`, styles.card?.shadow);
+  check(styles.card?.shadow === 'none', `[${mode}] inline card sits flat in the session panel (no floating elevation)`, styles.card?.shadow);
   check(!/rgba\(0, 0, 0, 0\)/.test(styles.primary?.background ?? ''), `[${mode}] primary button fill resolves`, styles.primary?.background);
   check(!/rgba\(0, 0, 0, 0\)/.test(styles.textarea?.background ?? ''), `[${mode}] input fill resolves`, styles.textarea?.background);
-  check(styles.pill?.border.startsWith('1px') || styles.pill?.border.startsWith('0.5px'), `[${mode}] pill carries a themed hairline border`, styles.pill?.border);
+  check(
+    styles.pill?.background === 'rgba(0, 0, 0, 0)' && styles.pill?.border.startsWith('0px') && styles.pill?.shadow === 'none',
+    `[${mode}] collapsed row uses the panel row style, not a capsule`,
+    JSON.stringify({ background: styles.pill?.background, border: styles.pill?.border, shadow: styles.pill?.shadow }),
+  );
   check(/Inter|-apple-system|system-ui/.test(styles.card?.font ?? ''), `[${mode}] card uses the theme font`, styles.card?.font);
 
   await page.locator('[data-dsh-git-commit-panel="close"]')

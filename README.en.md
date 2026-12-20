@@ -2,7 +2,7 @@
 
 English · [中文](README.md)
 
-A DSH web GUI plugin: when the git repository of the current conversation's directory has unstaged or untracked changes, a **Git commit** section appears at the bottom of the built-in session panel in the top-right corner. Its pill shows the branch, how many changes are pending and the added/removed line totals (e.g. `⑂ main 6 changed +61 -5`); clicking it expands the commit form in place — write the message yourself or let AI draft it, then commit, or commit and push right away.
+A DSH web GUI plugin: when the git repository of the current conversation's directory has unstaged or untracked changes, a **Git commit** section appears at the bottom of the built-in session panel in the top-right corner. Its summary row shows the branch, how many changes are pending and the added/removed line totals (e.g. `⑂ main 6 changed +61 -5`); clicking it expands the commit form in place — write the message yourself or let AI draft it, then commit, or commit and push right away.
 
 The rules, stated directly: the section appears only when the current conversation's directory has unstaged or untracked changes; AI drafts are Conventional Commits — the first line is a `type(scope): subject` (scope optional), the type drawn from feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert, with the type and scope in English and the subject under 72 characters; a message you write is committed without a format check. There are exactly two actions: commit, and commit and push.
 
@@ -11,7 +11,7 @@ The rules, stated directly: the section appears only when the current conversati
 ## What it does
 
 - **Appears only when it matters.** A clean work tree hides the whole section, title included, leaving no gap.
-- **Lives inside the session panel.** It registers as a section of the built-in session panel (`conversation.session.panel.section`) and sorts last by default — below dsh-context's context section and any other section. It collapses and drags like the other sections, and the commit form opens inline in the same section instead of in a separate floating card.
+- **Lives inside the session panel.** It registers as a section of the built-in session panel (`conversation.session.panel.section`) and sorts last by default — below dsh-context's context section and any other section. It collapses and drags like the other sections. Collapsed, its summary uses the session panel's native row style (no pill background, radius or shadow); clicking the row opens the commit form inline in the same section instead of in a separate floating card.
 - **Bound to the current conversation's workspace.** The section always belongs to the directory of the conversation whose panel hosts it: switch conversations and it follows; another conversation's or another registered workspace's changes never take its place. It stays hidden while that directory has no unstaged changes, is not a git repository, or is not a registered workspace.
 - **Write the message, or let AI draft it.** `Generate with AI` drafts from the branch, the changed-file summary and diff excerpts using the deployment's default model (not the model your conversation has selected); an optional hint tells it the intent a diff cannot show.
 - **An empty box is not an error.** Press `Commit` or `Commit & Push` with nothing typed and the message is drafted first, then committed.

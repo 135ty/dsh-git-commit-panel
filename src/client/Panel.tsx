@@ -1,8 +1,9 @@
 /**
- * The commit section of DSH's built-in session panel. It shows a small pill
- * while the Session's workspace has work-tree changes, and expands into an
- * inline commit form: changed-file list, a message box that the user can
- * write or have the host's model draft, and the two commit actions.
+ * The commit section of DSH's built-in session panel. It shows a native panel
+ * summary row while the Session's workspace has work-tree changes, and
+ * expands into an inline commit form: changed-file list, a message box that
+ * the user can write or have the host's model draft, and the two commit
+ * actions.
  *
  * The component is deliberately data-poor: it receives the session-scope
  * standard seats (`sessionId`, `useSessions`) and the host wire client, and
@@ -67,12 +68,14 @@ const sectionRootStyle: CSSProperties = {
   gap: 8,
   width: '100%',
   boxSizing: 'border-box',
-  padding: '0 6px',
   color: 'var(--dsw-alias-label-primary)',
   fontFamily: 'var(--dsw-font-family)',
   fontSize: 'var(--dsw-font-xs-13-font-size)',
   lineHeight: 'var(--dsw-font-xs-13-line-height)',
 };
+
+/** The open form keeps the section's six-pixel text inset (the row brings its own). */
+const cardRootStyle: CSSProperties = { ...sectionRootStyle, padding: '0 6px' };
 
 const panelStyle: CSSProperties = {
   display: 'flex',
@@ -89,21 +92,14 @@ const panelStyle: CSSProperties = {
   lineHeight: 'var(--dsw-font-xs-13-line-height)',
 };
 
-const badgeStyle: CSSProperties = {
+/** Right-hand metadata of the closed row: change count and line totals. */
+const rowMetaStyle: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 8,
-  height: 32,
-  padding: '0 14px',
-  borderRadius: 'var(--dsw-radius-panel)',
-  cursor: 'pointer',
-  background: 'var(--dsw-alias-button-floating-fill)',
-  color: 'var(--dsw-alias-label-primary)',
-  border: '.5px solid var(--dsw-alias-border-l2)',
-  boxShadow: 'var(--dsw-elevation-panel)',
-  fontFamily: 'var(--dsw-font-family)',
-  fontSize: 'var(--dsw-font-xs-13-font-size)',
-  lineHeight: 'var(--dsw-font-xs-13-line-height)',
+  gap: 6,
+  flex: 'none',
+  whiteSpace: 'nowrap',
+  fontVariantNumeric: 'tabular-nums',
 };
 
 const buttonBase: CSSProperties = {
@@ -165,7 +161,7 @@ const mutedStyle: CSSProperties = {
   lineHeight: 'var(--dsw-font-xxs-12-line-height)',
 };
 
-/** The `+n -m` stat: tabular figures so the pill does not jitter as it counts. */
+/** The `+n -m` stat: tabular figures so the summary row does not jitter as it counts. */
 const statStyle: CSSProperties = {
   display: 'inline-flex',
   gap: 6,
@@ -231,7 +227,7 @@ function sessionWorkspace(state: SessionListState, sessionId: string): string | 
 /**
  * One occurrence of the commit section.
  * @param props - composed slot props (locale seat + session standard seats + wire client).
- * @returns the pill/form while the session's workspace has changes, otherwise nothing.
+ * @returns the summary row/form while the session's workspace has changes, otherwise nothing.
  */
 export function Panel(props: PanelProps): ReactElement | null {
   const { t, git, useSessions, sessionId } = props;
@@ -302,9 +298,9 @@ export function Panel(props: PanelProps): ReactElement | null {
   }, [git]);
 
   /**
-   * Probe the current conversation's workspace and publish what the pill should
-   * show. The status is re-read rather than reused: a clean tree (a commit made
-   * in a terminal, or a switched conversation) has to retire the pill.
+   * Probe the current conversation's workspace and update what the summary row
+   * shows. The status is re-read rather than reused: a clean tree (a commit made
+   * in a terminal, or a switched conversation) has to retire the section.
    *
    * A request that arrives while a probe runs is remembered and served by that
    * same call, so switching conversations never waits out the poll interval.
@@ -457,24 +453,34 @@ export function Panel(props: PanelProps): ReactElement | null {
   if (!open) {
     return (
       <div ref={rootRef} style={sectionRootStyle} data-dsh-git-commit-panel-root="pill">
-        <HoverButton
-          style={badgeStyle}
-          hoverStyle={ghostHover}
-          title={t('badgeTitle')}
-          data-dsh-git-commit-panel="pill"
-          onClick={() => setOpen(true)}
-        >
-          <span aria-hidden="true">⑂</span>
-          <span>{branchLabel}</span>
-          <span style={mutedStyle}>{t('badgeFiles', { count: status.summary.unstaged })}</span>
-          {additions > 0 || deletions > 0 ? (
-            <span style={statStyle} data-dsh-git-commit-panel="stat">
-              {/* A side with nothing to report is left out rather than shown as 0. */}
-              {additions > 0 ? <span style={additionStyle}>{`+${additions}`}</span> : null}
-              {deletions > 0 ? <span style={deletionStyle}>{`-${deletions}`}</span> : null}
+        {/* The session panel's own row look: 28px, icon + text + trailing
+            metadata, a hover fill and focus ring from the panel stylesheet.
+            No pill background, radius, border or shadow of our own. */}
+        <div data-session-panel-row="">
+          <button
+            type="button"
+            data-row-part="body"
+            data-dsh-git-commit-panel="pill"
+            aria-expanded={false}
+            title={t('badgeTitle')}
+            onClick={() => setOpen(true)}
+          >
+            <span data-row-part="icon" aria-hidden="true">⑂</span>
+            <span data-row-part="content">{branchLabel}</span>
+            <span style={rowMetaStyle}>
+              <span style={{ color: 'var(--dsw-alias-label-tertiary)' }}>
+                {t('badgeFiles', { count: status.summary.unstaged })}
+              </span>
+              {additions > 0 || deletions > 0 ? (
+                <span style={statStyle} data-dsh-git-commit-panel="stat">
+                  {/* A side with nothing to report is left out rather than shown as 0. */}
+                  {additions > 0 ? <span style={additionStyle}>{`+${additions}`}</span> : null}
+                  {deletions > 0 ? <span style={deletionStyle}>{`-${deletions}`}</span> : null}
+                </span>
+              ) : null}
             </span>
-          ) : null}
-        </HoverButton>
+          </button>
+        </div>
       </div>
     );
   }
@@ -487,7 +493,7 @@ export function Panel(props: PanelProps): ReactElement | null {
   const canCommit = !busy.startsWith('gen') && !committing && hasSomethingToCommit;
 
   return (
-    <div ref={rootRef} style={sectionRootStyle} data-dsh-git-commit-panel-root="card">
+    <div ref={rootRef} style={cardRootStyle} data-dsh-git-commit-panel-root="card">
       <section
         style={panelStyle}
         role="dialog"
