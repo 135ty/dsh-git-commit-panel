@@ -2,7 +2,7 @@
  * dsh-git-commit-panel browser half.
  *
  * One registration into the built-in session panel's section list
- * (`conversation.session.panel.section`). The commit pill and its inline form
+ * (`conversation.session.panel.section`). The commit summary row and its inline form
  * live inside the panel — below 环境 and dsh-context's 上下文 — and follow the
  * workspace of the Session whose Chat view hosts that panel.
  *
@@ -48,7 +48,7 @@ export declare const inject: string[];
 /**
  * Client plugin body: register the commit section into the session panel's
  * section list. The panel owns the section chrome (title, collapse, drag
- * order); this entry owns the pill and its inline commit form.
+ * order); this entry owns the summary row and its inline commit form.
  * @param ctx - client root context.
  */
 export declare function apply(ctx: ClientContext): void;

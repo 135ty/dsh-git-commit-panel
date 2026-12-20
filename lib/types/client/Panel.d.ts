@@ -15,6 +15,6 @@ export interface PanelProps extends PropsLocale<'gitCommitPanel'> {
 /**
  * One occurrence of the commit section.
  * @param props - composed slot props (locale seat + session standard seats + wire client).
- * @returns the pill/form while the session's workspace has changes, otherwise nothing.
+ * @returns the summary row/form while the session's workspace has changes, otherwise nothing.
  */
 export declare function Panel(props: PanelProps): ReactElement | null;
