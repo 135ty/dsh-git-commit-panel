@@ -91,3 +91,18 @@ jobs:
           fi
           gh release view "$TAG" --json url,tagName,assets \
             --jq '{release: .url, assets: [.assets[].name]}'
+
+      # package.json 版本号变化时自动发布到 npm（升级版本并合入 main 即发布）
+      - name: Publish to npm
+        if: github.event_name == 'push'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "版本 $name@$version 已存在于 npm，跳过发布"
+          else
+            npm publish --provenance --access public "$FILE"
+          fi
