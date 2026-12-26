@@ -19,7 +19,6 @@ on:
 
 permissions:
   contents: write
-  id-token: write # npm Trusted Publishing（OIDC，无需长期 NPM_TOKEN）
 
 # 同一分支的多次推送串行跑，避免两个任务同时改同一份 Release 资产
 concurrency:
@@ -92,22 +91,3 @@ jobs:
           fi
           gh release view "$TAG" --json url,tagName,assets \
             --jq '{release: .url, assets: [.assets[].name]}'
-
-      # package.json 版本号变化时自动发布到 npm（升级版本并合入 main 即发布）
-      - name: Publish to npm
-        if: github.event_name == 'push'
-        env:
-          FILE: ${{ steps.pack.outputs.file }}
-        run: |
-          set -euo pipefail
-          npm install -g npm@latest # OIDC 发布要求 npm >= 11.5.1，staged publishing 要求 >= 11.15
-          version=$(node -p "require('./package.json').version")
-          name=$(node -p "require('./package.json').name")
-          if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "版本 $name@$version 已存在于 npm，跳过发布"
-          elif npm stage list "$name" 2>/dev/null | grep -q "$version"; then
-            echo "版本 $name@$version 已在暂存区等待批准，跳过"
-          else
-            # stage-only：进入 npm 暂存区，由维护者在 npmjs.com 包页面或 npm stage approve 批准后正式发布
-            npm stage publish --provenance "$FILE"
-          fi
